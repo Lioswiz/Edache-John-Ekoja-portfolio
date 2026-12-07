@@ -533,22 +533,20 @@
         ${notesRow}
       </div>`;
 
-    const teamAnchorClass = category === 'team' ? ' scroll-mt-24' : '';
-
     if (p.image) {
       return `
-        <article data-category="${escapeAttr(category)}"${category === 'team' ? ' id="team"' : ''} data-tilt-3d data-tilt-max="3.5" class="project-card${teamAnchorClass} card-3d-shadow rounded-md border border-dark-outline-variant bg-dark-surface-container-low/90 backdrop-blur-sm p-6 md:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
+        <article data-category="${escapeAttr(category)}" data-tilt-3d data-tilt-max="3.5" class="project-card card-3d-shadow rounded-md border border-dark-outline-variant bg-dark-surface-container-low/90 backdrop-blur-sm p-6 md:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
           <div class="lg:col-span-7">${textColumn}</div>
           <div class="lg:col-span-5 order-first lg:order-none tilt-layer-md">
             ${p.link ? `<a href="${escapeAttr(p.link)}" target="_blank" rel="noopener noreferrer" class="block rounded overflow-hidden border border-dark-outline-variant focus-visible:outline focus-visible:outline-2 focus-visible:outline-dark-primary">` : '<div>'}
-              <img src="${escapeAttr(p.image)}" alt="${escapeAttr(p.image_alt || p.title)}" loading="lazy" decoding="async" class="w-full aspect-video object-cover bg-dark-surface-container shadow-lg">
+              <img src="${escapeAttr(p.image)}" alt="${escapeAttr(p.image_alt || p.title)}" class="w-full aspect-video object-cover bg-dark-surface-container shadow-lg">
             ${p.link ? '</a>' : '</div>'}
           </div>
         </article>`;
     }
 
     return `
-      <article data-category="${escapeAttr(category)}"${category === 'team' ? ' id="team"' : ''} data-tilt-3d data-tilt-max="3.5" class="project-card${teamAnchorClass} card-3d-shadow rounded-md border border-dark-outline-variant bg-dark-surface-container-low/90 backdrop-blur-sm p-6 md:p-8 flex flex-col gap-4">
+      <article data-category="${escapeAttr(category)}" data-tilt-3d data-tilt-max="3.5" class="project-card card-3d-shadow rounded-md border border-dark-outline-variant bg-dark-surface-container-low/90 backdrop-blur-sm p-6 md:p-8 flex flex-col gap-4">
         ${textColumn}
       </article>`;
   }
@@ -590,64 +588,10 @@
         initProjectFilters();
         initTilt3D();
         initArchitectureNotes();
-        initNavSpy();
       })
       .catch(() => {
         /* API unreachable — the hardcoded cards stay */
       });
-  }
-
-  let navSpyObserver = null;
-
-  function initNavSpy() {
-    if (!('IntersectionObserver' in window)) return;
-    if (navSpyObserver) navSpyObserver.disconnect();
-
-    const links = Array.from(document.querySelectorAll('header nav a[href^="#"], #mobile-menu a[href^="#"]'));
-    const targets = new Map();
-    links.forEach((link) => {
-      const section = document.getElementById(link.getAttribute('href').slice(1));
-      if (!section) return;
-      if (!targets.has(section.id)) targets.set(section.id, []);
-      targets.get(section.id).push(link);
-    });
-    if (targets.size === 0) return;
-
-    const visible = new Set();
-    const apply = () => {
-      let current = null;
-      // later sections in document order win (e.g. the team card inside #work)
-      targets.forEach((_, id) => {
-        if (visible.has(id)) current = id;
-      });
-      targets.forEach((sectionLinks, id) => {
-        sectionLinks.forEach((link) => {
-          const isActive = id === current;
-          link.classList.toggle('text-dark-on-surface', isActive);
-          link.classList.toggle('text-dark-on-surface-variant', !isActive);
-        });
-      });
-    };
-
-    const observer = new IntersectionObserver((entries) => {
-      entries.forEach((entry) => {
-        if (entry.isIntersecting) visible.add(entry.target.id);
-        else visible.delete(entry.target.id);
-      });
-      apply();
-    }, { rootMargin: '-30% 0px -55% 0px' });
-
-    targets.forEach((_, id) => {
-      const section = document.getElementById(id);
-      if (section) observer.observe(section);
-    });
-
-    navSpyObserver = observer;
-  }
-
-  function initFooterYear() {
-    const el = document.getElementById('footer-year');
-    if (el) el.textContent = String(new Date().getFullYear());
   }
 
   initWebGLScenes();
@@ -658,8 +602,6 @@
   initInquiryForm();
   initCopyEmail();
   initMobileMenu();
-  initNavSpy();
-  initFooterYear();
   initProfile();
   initProjectsDynamic();
 })();

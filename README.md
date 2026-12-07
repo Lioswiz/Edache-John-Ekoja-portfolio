@@ -25,7 +25,7 @@ Run the backend (it serves the site *and* the API on one port):
 
 ```bash
 cd Edache-John-Ekoja-portfolio
-pip3 install -r requirements.txt
+pip3 install -r backend/requirements.txt
 python3 -m uvicorn backend.main:app --host 0.0.0.0 --port 8090
 ```
 
