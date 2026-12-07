@@ -252,6 +252,11 @@ def api_profile_picture():
     if not doc or not doc.get("picture_data"):
         # fall back to the bundled photo
         path = os.path.join(WEB_ROOT, "assets", "profile.jpg")
+        if not os.path.isfile(path):
+            # serverless bundles may flatten the directory layout
+            path = os.path.join(
+                os.path.dirname(os.path.abspath(__file__)), "assets", "profile.jpg"
+            )
         if os.path.isfile(path):
             return FileResponse(path, media_type="image/jpeg")
         raise HTTPException(status_code=404, detail="no picture")
@@ -502,7 +507,9 @@ class SiteStaticFiles(StaticFiles):
     BLOCKED_FILES = {".env", ".gitignore", "pyproject.toml", "requirements.txt"}
 
     def get_response(self, path: str, scope):
-        parts = [p for p in path.split("/") if p]
+        # Starlette normalizes the mount root "/" to "." — exclude it from
+        # the hidden-file check or the site's own root gets blocked.
+        parts = [p for p in path.split("/") if p and p != "."]
         if any(p in self.BLOCKED_SEGMENTS or p.startswith(".") for p in parts):
             raise HTTPException(status_code=404, detail="not found")
         if len(parts) == 1 and parts[0] in self.BLOCKED_FILES:
