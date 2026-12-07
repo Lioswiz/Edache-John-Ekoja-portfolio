@@ -27,7 +27,7 @@ Environment (loaded from ../.env):
 import base64
 import os
 import secrets
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
@@ -187,6 +187,8 @@ def seed():
     projects.create_index("id", unique=True)
     projects.create_index("order")
     sessions.create_index("token", unique=True)
+    # MongoDB TTL index — expired sessions are removed automatically
+    sessions.create_index("expires_at", expireAfterSeconds=0)
     inquiries.create_index("created_at")
 
 
@@ -213,6 +215,14 @@ def admin_for_request(request: Request):
         return None
     sess = sessions.find_one({"token": token})
     if not sess:
+        return None
+    expires = sess.get("expires_at")
+    if not isinstance(expires, datetime):
+        # legacy session without expiry — sign it out
+        sessions.delete_one({"_id": sess["_id"]})
+        return None
+    if expires < datetime.now(timezone.utc):
+        sessions.delete_one({"_id": sess["_id"]})
         return None
     return admins.find_one({"username": sess.get("username")}, {"_id": 0})
 
@@ -255,7 +265,12 @@ def api_profile_picture():
 
 @app.post("/api/inquiries")
 async def api_inquiries_create(request: Request):
-    body = await request.json()
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="invalid JSON body")
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="invalid JSON body")
     name = (body.get("name") or "").strip()[:120]
     email = (body.get("email") or "").strip()[:200]
     scope = (body.get("scope") or "").strip()[:300]
@@ -285,7 +300,10 @@ async def api_admin_login(request: Request):
     if not admin or not auth.verify_password(password, admin.get("salt", ""), admin.get("password_hash", "")):
         raise HTTPException(status_code=401, detail="incorrect username or password")
     token = auth.random_token(32)
-    sessions.insert_one({"token": token, "username": admin["username"], "created_at": now_rfc3339()})
+    expires_at = datetime.now(timezone.utc) + timedelta(days=14)
+    sessions.insert_one(
+        {"token": token, "username": admin["username"], "created_at": now_rfc3339(), "expires_at": expires_at}
+    )
     response = JSONResponse({"ok": True, "username": admin["username"]})
     response.set_cookie(
         SESSION_COOKIE,
@@ -472,7 +490,27 @@ def api_projects_delete(project_id: str, request: Request):
 
 # ---- static site ----
 
-app.mount("/", StaticFiles(directory=WEB_ROOT, html=True), name="site")
+class SiteStaticFiles(StaticFiles):
+    """Static file server that never exposes server-side files.
+
+    The web root is the repository root, so without this the mount would
+    happily serve .env (MongoDB credentials, admin password), the backend
+    source, and VCS metadata to anyone who asked.
+    """
+
+    BLOCKED_SEGMENTS = {"backend", ".git", ".vercel", "venv", ".venv", "__pycache__"}
+    BLOCKED_FILES = {".env", ".gitignore", "pyproject.toml", "requirements.txt"}
+
+    def get_response(self, path: str, scope):
+        parts = [p for p in path.split("/") if p]
+        if any(p in self.BLOCKED_SEGMENTS or p.startswith(".") for p in parts):
+            raise HTTPException(status_code=404, detail="not found")
+        if len(parts) == 1 and parts[0] in self.BLOCKED_FILES:
+            raise HTTPException(status_code=404, detail="not found")
+        return super().get_response(path, scope)
+
+
+app.mount("/", SiteStaticFiles(directory=WEB_ROOT, html=True), name="site")
 
 
 if __name__ == "__main__":
