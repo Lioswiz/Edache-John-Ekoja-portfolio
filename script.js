@@ -462,7 +462,11 @@
         if (profile.bio) bio.textContent = profile.bio;
 
         const portrait = document.getElementById('hero-portrait');
-        if (portrait && profile.picture_url) {
+        if (
+          portrait &&
+          profile.picture_url &&
+          String(profile.updated_at || '') !== portrait.dataset.profileVersion
+        ) {
           portrait.src = `${profile.picture_url}?v=${encodeURIComponent(profile.updated_at || '')}`;
         }
 
